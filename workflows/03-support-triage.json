@@ -1,0 +1,149 @@
+{
+  "name": "Customer Support Triage",
+  "nodes": [
+    {
+      "id": "email-trigger",
+      "name": "Email Trigger (Gmail)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "parameters": {
+        "resource": "message",
+        "operation": "get",
+        "filters": {
+          "label": "INBOX",
+          "unreadOnly": true,
+          "search": "subject:(support OR help OR issue OR bug)"
+        },
+        "options": {
+          "includeAttachments": false
+        }
+      }
+    },
+    {
+      "id": "ai-triage",
+      "name": "AI Triage Classifier",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 300],
+      "parameters": {
+        "url": "={{ $env.AI_API_ENDPOINT }}",
+        "authentication": "genericCredential",
+        "options": {
+          "headers": {
+            "Content-Type": "application/json",
+            "x-api-key": "={{ $env.AI_API_KEY }}"
+          },
+          "body": {
+            "model": "claude-sonnet-4-20250514",
+            "max_tokens": 500,
+            "messages": [
+              {
+                "role": "user",
+                "content": "=Classify this support ticket:\nSubject: {{$json.subject}}\nFrom: {{$json.from}}\nBody: {{$json.body}}\n\nReturn JSON:\n{\n  \"category\": \"bug|feature|billing|account|other\",\n  \"priority\": \"P0|P1|P2|P3\",\n  \"sentiment\": \"frustrated|neutral|satisfied\",\n  \"summary\": \"one-line summary\",\n  \"suggested_response\": \"brief response draft\"\n}"
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {}
+      }
+    },
+    {
+      "id": "route-ticket",
+      "name": "Route by Priority",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 2,
+      "position": [650, 300],
+      "parameters": {
+        "dataType": "string",
+        "value1": "={{($node['AI Triage Classifier'].json.choices[0].message.content | jsonParse).priority}}",
+        "routing": {
+          "cases": {
+            "P0": [{ "nodeName": "Slack Urgent Alert", "outputIndex": 0 }],
+            "P1": [{ "nodeName": "Create Ticket (Linear)", "outputIndex": 0 }],
+            "P2|P3": [{ "nodeName": "Auto-Reply & Queue", "outputIndex": 0 }]
+          }
+        }
+      }
+    },
+    {
+      "id": "slack-urgent",
+      "name": "Slack Urgent Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [850, 200],
+      "parameters": {
+        "channel": "support-urgent",
+        "text": "=🚨 P0 Ticket\nFrom: {{$json.from}}\nSubject: {{$json.subject}}\nSummary: {{($node['AI Triage Classifier'].json.choices[0].message.content | jsonParse).summary}}"
+      }
+    },
+    {
+      "id": "create-ticket",
+      "name": "Create Ticket (Linear)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [850, 400],
+      "parameters": {
+        "url": "https://api.linear.app/graphql",
+        "authentication": "genericCredential",
+        "options": {
+          "headers": {
+            "Content-Type": "application/json",
+            "Authorization": "={{ $env.LINEAR_API_KEY }}"
+          },
+          "body": {
+            "query": "mutation ($input: IssueCreateInput!) { issueCreate(input: $input) { issue { id identifier } } }",
+            "variables": {
+              "input": {
+                "title": "={{$json.subject}}",
+                "description": "={{$json.body}}",
+                "priority": "={{($node['AI Triage Classifier'].json.choices[0].message.content | jsonParse).priority === 'P1' ? 2 : 3}}",
+                "teamId": "={{ $env.LINEAR_TEAM_ID }}"
+              }
+            }
+          }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {}
+      }
+    },
+    {
+      "id": "auto-reply",
+      "name": "Auto-Reply & Queue",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [850, 600],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "to": "={{$json.from}}",
+        "subject": "=Re: {{$json.subject}}",
+        "message": "=Thank you for reaching out. We've received your request and will respond within 24 hours.\n\nReference: {{$json.messageId}}\n\nBest regards,\nSupport Team",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Email Trigger (Gmail)": {
+      "main": [[{ "node": "AI Triage Classifier", "type": "main", "index": 0 }]]
+    },
+    "AI Triage Classifier": {
+      "main": [[{ "node": "Route by Priority", "type": "main", "index": 0 }]]
+    },
+    "Route by Priority": {
+      "main": [
+        [{ "node": "Slack Urgent Alert", "type": "main", "index": 0 }],
+        [{ "node": "Create Ticket (Linear)", "type": "main", "index": 0 }],
+        [{ "node": "Auto-Reply & Queue", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": ["support", "AI", "triage", "automation"]
+}

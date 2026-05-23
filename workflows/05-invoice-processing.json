@@ -1,0 +1,129 @@
+{
+  "name": "Invoice Processing Pipeline",
+  "nodes": [
+    {
+      "id": "email-trigger",
+      "name": "Email Trigger",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "parameters": {
+        "resource": "message",
+        "operation": "get",
+        "filters": {
+          "label": "INBOX",
+          "unreadOnly": true,
+          "search": "has:attachment invoice OR receipt OR invoice.pdf OR receipt.pdf"
+        },
+        "options": {
+          "includeAttachments": true
+        }
+      }
+    },
+    {
+      "id": "extract-attachment",
+      "name": "Extract Attachment",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [450, 300],
+      "parameters": {
+        "dataPropertyName": "attachment.0.data",
+        "options": {}
+      },
+      "continueOnFail": true
+    },
+    {
+      "id": "ai-extract",
+      "name": "AI Invoice Extraction",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [650, 300],
+      "parameters": {
+        "url": "={{ $env.AI_API_ENDPOINT }}",
+        "authentication": "genericCredential",
+        "options": {
+          "headers": {
+            "Content-Type": "application/json",
+            "x-api-key": "={{ $env.AI_API_KEY }}"
+          },
+          "body": {
+            "model": "claude-sonnet-4-20250514",
+            "max_tokens": 1500,
+            "messages": [
+              {
+                "role": "user",
+                "content": "=Extract invoice data from this text:\n\n{{$json.text || $node['Extract Attachment'].json.text || 'No text extracted'}}\n\nReturn JSON:\n{\n  \"invoice_number\": \"\",\n  \"vendor\": \"\",\n  \"date\": \"YYYY-MM-DD\",\n  \"due_date\": \"YYYY-MM-DD\",\n  \"total_amount\": 0.00,\n  \"currency\": \"\",\n  \"line_items\": [{\"description\": \"\", \"quantity\": 0, \"unit_price\": 0.00, \"amount\": 0.00}],\n  \"tax_amount\": 0.00,\n  \"notes\": \"\"\n}"
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {}
+      }
+    },
+    {
+      "id": "sheets-output",
+      "name": "Append to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [850, 300],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": "={{ $env.INVOICE_SHEET_ID }}",
+        "sheetName": "Invoices",
+        "options": {
+          "cellFormat": "user",
+          "dataMode": "autoMapInputData",
+          "columns": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "key": [
+                { "name": "invoice_number", "expression": "=($node['AI Invoice Extraction'].json.choices[0].message.content | jsonParse).invoice_number" },
+                { "name": "vendor", "expression": "=($node['AI Invoice Extraction'].json.choices[0].message.content | jsonParse).vendor" },
+                { "name": "date", "expression": "=($node['AI Invoice Extraction'].json.choices[0].message.content | jsonParse).date" },
+                { "name": "amount", "expression": "=($node['AI Invoice Extraction'].json.choices[0].message.content | jsonParse).total_amount" },
+                { "name": "currency", "expression": "=($node['AI Invoice Extraction'].json.choices[0].message.content | jsonParse).currency" },
+                { "name": "email_subject", "expression": "=$json.subject" }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "approval-request",
+      "name": "Approval Request (Slack)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [1050, 300],
+      "parameters": {
+        "channel": "invoice-approval",
+        "text": "=🧾 Invoice Pending Approval\nVendor: {{($node['AI Invoice Extraction'].json.choices[0].message.content | jsonParse).vendor}}\nAmount: {{($node['AI Invoice Extraction'].json.choices[0].message.content | jsonParse).total_amount}} {{($node['AI Invoice Extraction'].json.choices[0].message.content | jsonParse).currency}}\nDate: {{($node['AI Invoice Extraction'].json.choices[0].message.content | jsonParse).date}}\nApprove: {{ $env.APPROVAL_URL }}/approve?invoice={{($node['AI Invoice Extraction'].json.choices[0].message.content | jsonParse).invoice_number}}",
+        "otherOptions": {}
+      }
+    }
+  ],
+  "connections": {
+    "Email Trigger": {
+      "main": [[{ "node": "Extract Attachment", "type": "main", "index": 0 }]]
+    },
+    "Extract Attachment": {
+      "main": [[{ "node": "AI Invoice Extraction", "type": "main", "index": 0 }]]
+    },
+    "AI Invoice Extraction": {
+      "main": [
+        [
+          { "node": "Append to Google Sheets", "type": "main", "index": 0 },
+          { "node": "Approval Request (Slack)", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": ["invoice", "finance", "AI", "automation"]
+}

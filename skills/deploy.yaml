@@ -1,0 +1,41 @@
+name: deploy-analyzer
+description: Analyze deployment pipeline and infrastructure
+command: /deploy
+parameters:
+  - name: platform
+    description: Deployment platform
+    default: auto
+steps:
+  - Analyze the project for deployment readiness:
+
+    1. Build Analysis
+       - Build configuration review
+       - Dependency resolution
+       - Environment variable requirements
+       - Asset compilation/optimization
+
+    2. Infrastructure Requirements
+       - Compute requirements (CPU, memory, concurrency)
+       - Storage requirements (persistent, ephemeral, cache)
+       - Networking requirements (ports, domains, SSL)
+       - Database provisioning and migrations
+
+    3. Deployment Configuration
+       - Dockerfile optimization (multi-stage builds)
+       - Container resource limits
+       - Health check endpoints
+       - Readiness/liveness probes
+       - Auto-scaling configuration
+
+    4. CI/CD Pipeline
+       - Build → Test → Deploy stages
+       - Environment promotion (dev, staging, prod)
+       - Rollback strategy
+       - Blue-green or canary deployment
+
+    5. Post-Deployment
+       - Smoke tests
+       - Monitoring dashboard setup
+       - Alert configuration
+       - Backup strategy
+       - Disaster recovery plan

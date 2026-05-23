@@ -1,0 +1,119 @@
+{
+  "name": "Social Media Monitoring",
+  "nodes": [
+    {
+      "id": "cron-trigger",
+      "name": "Cron Trigger",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "parameters": {
+        "triggerTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 6,
+              "unit": "hours"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "reddit-search",
+      "name": "Search Reddit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 200],
+      "parameters": {
+        "url": "=https://www.reddit.com/r/{{ $env.SUBREDDITS }}/search.json?q={{ $env.SEARCH_KEYWORDS }}&restrict_sr=1&sort=new&t=day&limit=25",
+        "options": {
+          "headers": {
+            "User-Agent": "n8n-monitor-agent/1.0"
+          }
+        },
+        "method": "GET",
+        "authentication": "none"
+      }
+    },
+    {
+      "id": "hackernews-search",
+      "name": "Search Hacker News",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 400],
+      "parameters": {
+        "url": "=https://hn.algolia.com/api/v1/search?query={{ $env.SEARCH_KEYWORDS }}&hitsPerPage=20",
+        "options": {},
+        "method": "GET",
+        "authentication": "none"
+      }
+    },
+    {
+      "id": "ai-summarize",
+      "name": "AI Summary & Sentiment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [650, 300],
+      "parameters": {
+        "url": "={{ $env.AI_API_ENDPOINT }}",
+        "authentication": "genericCredential",
+        "options": {
+          "headers": {
+            "Content-Type": "application/json",
+            "x-api-key": "={{ $env.AI_API_KEY }}"
+          },
+          "body": {
+            "model": "claude-sonnet-4-20250514",
+            "max_tokens": 1000,
+            "messages": [
+              {
+                "role": "user",
+                "content": "=Analyze these mentions for brand {{$env.BRAND_NAME}}:\n\nReddit posts: {{$node['Search Reddit'].json.data?.children | map('data')}}\nHN posts: {{$node['Search Hacker News'].json.hits}}\n\nFor each mention: sentiment (positive/negative/neutral), urgency (high/medium/low), suggested action (reply, monitor, ignore).\n\nOutput as JSON array."
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {}
+      }
+    },
+    {
+      "id": "slack-digest",
+      "name": "Slack Daily Digest",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [850, 300],
+      "parameters": {
+        "channel": "social-monitor",
+        "text": "=📊 Social Mention Digest ({{new Date().toISOString().split('T')[0]}})\n\n{{$node['AI Summary & Sentiment'].json.choices[0].message.content}}",
+        "otherOptions": {}
+      }
+    }
+  ],
+  "connections": {
+    "Cron Trigger": {
+      "main": [
+        [
+          { "node": "Search Reddit", "type": "main", "index": 0 },
+          { "node": "Search Hacker News", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Search Reddit": {
+      "main": [[{ "node": "AI Summary & Sentiment", "type": "main", "index": 0 }]]
+    },
+    "Search Hacker News": {
+      "main": [[{ "node": "AI Summary & Sentiment", "type": "main", "index": 0 }]]
+    },
+    "AI Summary & Sentiment": {
+      "main": [[{ "node": "Slack Daily Digest", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": ["social-media", "monitoring", "AI", "brand"]
+}

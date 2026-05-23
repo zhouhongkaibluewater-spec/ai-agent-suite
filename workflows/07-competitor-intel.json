@@ -1,0 +1,122 @@
+{
+  "name": "Competitor Intelligence Monitor",
+  "nodes": [
+    {
+      "id": "cron-trigger",
+      "name": "Weekly Cron Trigger",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "parameters": {
+        "triggerTimes": {
+          "item": [
+            { "mode": "everyWeek", "hour": 8, "minute": 0, "weekday": 1 }
+          ]
+        }
+      }
+    },
+    {
+      "id": "config",
+      "name": "Competitor Config",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [250, 100],
+      "parameters": {
+        "content": "Set COMPETITORS in environment variables as comma-separated list"
+      },
+      "height": 100,
+      "width": 250
+    },
+    {
+      "id": "scrape-website",
+      "name": "Scrape Competitor Sites",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 200],
+      "parameters": {
+        "url": "=https://r.jina.ai/http://{{$json.competitor}}.com",
+        "options": {
+          "headers": {
+            "Authorization": "Bearer {{ $env.JINA_API_KEY }}"
+          }
+        },
+        "method": "GET",
+        "authentication": "none",
+        "sendBody": false,
+        "bodyParameters": {}
+      }
+    },
+    {
+      "id": "scrape-blog",
+      "name": "Scrape Blog RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [450, 400],
+      "parameters": {
+        "url": "=https://{{$json.competitor}}.com/blog/rss"
+      },
+      "continueOnFail": true
+    },
+    {
+      "id": "ai-analysis",
+      "name": "AI Competitive Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [650, 300],
+      "parameters": {
+        "url": "={{ $env.AI_API_ENDPOINT }}",
+        "authentication": "genericCredential",
+        "options": {
+          "headers": {
+            "Content-Type": "application/json",
+            "x-api-key": "={{ $env.AI_API_KEY }}"
+          },
+          "body": {
+            "model": "claude-sonnet-4-20250514",
+            "max_tokens": 2000,
+            "messages": [
+              {
+                "role": "user",
+                "content": "=Analyze competitor intelligence for {{$json.competitor}}:\n\nWebsite content: {{$node['Scrape Competitor Sites'].json}}\nRecent blog posts: {{$node['Scrape Blog RSS'].json}}\n\nProvide:\n1. Key changes/updates this week\n2. New features or products\n3. Pricing changes\n4. Content focus areas\n5. Weaknesses identified\n6. Recommended actions for us\n\nOutput as structured JSON with sections."
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {}
+      }
+    },
+    {
+      "id": "report-output",
+      "name": "Save Report & Notify",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [850, 300],
+      "parameters": {
+        "channel": "competitive-intel",
+        "text": "=🔍 Competitive Intelligence Report — {{$json.competitor}}\n{{$node['AI Competitive Analysis'].json.choices[0].message.content}}",
+        "otherOptions": {}
+      }
+    }
+  ],
+  "connections": {
+    "Weekly Cron Trigger": {
+      "main": [[{ "node": "Scrape Competitor Sites", "type": "main", "index": 0 }, { "node": "Scrape Blog RSS", "type": "main", "index": 0 }]]
+    },
+    "Scrape Competitor Sites": {
+      "main": [[{ "node": "AI Competitive Analysis", "type": "main", "index": 0 }]]
+    },
+    "Scrape Blog RSS": {
+      "main": [[{ "node": "AI Competitive Analysis", "type": "main", "index": 0 }]]
+    },
+    "AI Competitive Analysis": {
+      "main": [[{ "node": "Save Report & Notify", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": ["competitive", "intelligence", "AI", "monitoring"]
+}

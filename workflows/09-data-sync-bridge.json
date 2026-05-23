@@ -1,0 +1,171 @@
+{
+  "name": "Data Sync Bridge",
+  "nodes": [
+    {
+      "id": "cron-trigger",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "parameters": {
+        "triggerTimes": {
+          "item": [
+            { "mode": "everyX", "value": 30, "unit": "minutes" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "source-db",
+      "name": "Source Database Query",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [450, 200],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "={{ $env.SOURCE_SYNC_QUERY }}",
+        "additionalFields": {},
+        "credentials": {
+          "postgres": "source-db"
+        }
+      }
+    },
+    {
+      "id": "source-api",
+      "name": "Source API Pull",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 400],
+      "parameters": {
+        "url": "={{ $env.SOURCE_API_URL }}",
+        "authentication": "genericCredential",
+        "options": {
+          "headers": {
+            "Authorization": "Bearer {{ $env.SOURCE_API_KEY }}"
+          }
+        },
+        "method": "GET",
+        "sendBody": false,
+        "bodyParameters": {},
+        "continueOnFail": true
+      }
+    },
+    {
+      "id": "merge-data",
+      "name": "Merge & Transform",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 300],
+      "parameters": {
+        "jsCode": "// Merge and transform data from multiple sources\nconst dbData = $input.all()[0]; // from source-db\nconst apiData = $input.all()[1]; // from source-api\n\nconst merged = [...(Array.isArray(dbData) ? dbData : [dbData]), \n                ...(Array.isArray(apiData) ? apiData : [apiData])];\n\n// Deduplicate by id\nconst seen = new Set();\nreturn merged.filter(item => {\n  const key = item.id || item._id || JSON.stringify(item);\n  if (seen.has(key)) return false;\n  seen.add(key);\n  return true;\n});"
+      }
+    },
+    {
+      "id": "ai-validate",
+      "name": "AI Data Validation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [850, 300],
+      "parameters": {
+        "url": "={{ $env.AI_API_ENDPOINT }}",
+        "authentication": "genericCredential",
+        "options": {
+          "headers": {
+            "Content-Type": "application/json",
+            "x-api-key": "={{ $env.AI_API_KEY }}"
+          },
+          "body": {
+            "model": "claude-sonnet-4-20250514",
+            "max_tokens": 500,
+            "messages": [
+              {
+                "role": "user",
+                "content": "=Validate this data for consistency. Check: required fields present, types match schema, no obvious anomalies.\n\nData: {{JSON.stringify($json).slice(0, 3000)}}\n\nReturn JSON: { \"valid\": true/false, \"issues\": [\"\"], \"records_valid\": 0, \"records_invalid\": 0 }"
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {}
+      }
+    },
+    {
+      "id": "target-output",
+      "name": "Write to Target",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [1050, 300],
+      "parameters": {
+        "resource": "record",
+        "operation": "upsert",
+        "baseId": "={{ $env.TARGET_BASE_ID }}",
+        "tableId": "={{ $env.TARGET_TABLE_ID }}",
+        "options": {
+          "columns": {
+            "mappingMode": "autoMapInputData"
+          }
+        }
+      }
+    },
+    {
+      "id": "sync-log",
+      "name": "Sync Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [1250, 300],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": "={{ $env.SYNC_LOG_SHEET_ID }}",
+        "sheetName": "SyncLog",
+        "options": {
+          "cellFormat": "user",
+          "dataMode": "autoMapInputData",
+          "columns": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "key": [
+                { "name": "timestamp", "expression": "=new Date().toISOString()" },
+                { "name": "records_synced", "expression": "=$json.records_valid" },
+                { "name": "status", "expression": "=$json.valid ? 'success' : 'validation_failed'" }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          { "node": "Source Database Query", "type": "main", "index": 0 },
+          { "node": "Source API Pull", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Source Database Query": {
+      "main": [[{ "node": "Merge & Transform", "type": "main", "index": 0 }]]
+    },
+    "Source API Pull": {
+      "main": [[{ "node": "Merge & Transform", "type": "main", "index": 0 }]]
+    },
+    "Merge & Transform": {
+      "main": [[{ "node": "AI Data Validation", "type": "main", "index": 0 }]]
+    },
+    "AI Data Validation": {
+      "main": [
+        [
+          { "node": "Write to Target", "type": "main", "index": 0 },
+          { "node": "Sync Log", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": ["data", "sync", "integration", "ETL"]
+}

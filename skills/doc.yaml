@@ -1,0 +1,39 @@
+name: doc-generator
+description: Generate comprehensive documentation
+command: /doc
+parameters:
+  - name: type
+    description: Documentation type (api, readme, inline, changelog)
+    default: auto
+steps:
+  - Analyze the code or project structure
+  - Generate appropriate documentation:
+
+  - If type=api:
+    - Endpoint descriptions with methods, paths, parameters
+    - Request/response schemas
+    - Authentication requirements
+    - Example usage with curl/JS/Python
+    - Error codes and handling
+
+  - If type=readme:
+    - Project overview and purpose
+    - Installation instructions
+    - Quick start guide
+    - Configuration reference
+    - Architecture overview
+    - Contributing guidelines
+    - License information
+
+  - If type=inline:
+    - Function/class docstrings (Google/NumPy/Sphinx style)
+    - Type annotations
+    - Parameter descriptions
+    - Return value documentation
+    - Usage examples in docstrings
+    - Edge case notes
+
+  - If type=changelog:
+    - Semantic versioning
+    - Unreleased section
+    - Added, Changed, Deprecated, Removed, Fixed, Security

@@ -1,0 +1,25 @@
+name: test-generator
+description: Generate and run tests for the current code
+command: /test
+parameters:
+  - name: type
+    description: Test type (unit, integration, e2e)
+    default: unit
+  - name: framework
+    description: Test framework to use
+    default: auto
+steps:
+  - Analyze the code structure and identify testable units
+  - Generate comprehensive tests covering:
+    - Happy path scenarios
+    - Edge cases and boundary conditions
+    - Error handling and exception paths
+    - Integration points with dependencies
+  - Include:
+    - Setup and teardown hooks
+    - Mock/stub configurations for external dependencies
+    - Fixtures for test data
+    - Assertion coverage for all branches
+  - Run tests and report results
+  - Generate coverage report if available
+  - Suggest any missing test scenarios

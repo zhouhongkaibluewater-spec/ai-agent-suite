@@ -1,0 +1,41 @@
+name: system-architect
+description: Design system architecture and evaluate trade-offs
+command: /architect
+parameters:
+  - name: scope
+    description: Architecture scope (feature, service, system)
+    default: feature
+steps:
+  - Analyze the requirements and design architecture considering:
+
+    1. Requirements Analysis
+       - Functional requirements
+       - Non-functional requirements (performance, scalability, reliability)
+       - Constraints (budget, timeline, team skills)
+       - Assumptions and dependencies
+
+    2. Architecture Design
+       - Component diagram (services, modules, layers)
+       - Data flow between components
+       - API contracts and interfaces
+       - Data model and storage strategy
+       - Integration points
+
+    3. Technology Selection
+       - Language/framework recommendations with rationale
+       - Database and storage choices
+       - Infrastructure requirements
+       - Third-party services
+
+    4. Cross-Cutting Concerns
+       - Security architecture
+       - Observability (logging, metrics, tracing)
+       - Error handling strategy
+       - Configuration management
+       - CI/CD pipeline design
+
+    5. Trade-off Analysis
+       - Alternative approaches considered
+       - Decision rationale
+       - Risks and mitigation strategies
+       - Migration path if applicable

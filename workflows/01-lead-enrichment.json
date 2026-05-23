@@ -1,0 +1,124 @@
+{
+  "name": "Lead Enrichment Pipeline",
+  "nodes": [
+    {
+      "id": "trigger-webhook",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "parameters": {
+        "options": {},
+        "httpMethod": "POST",
+        "path": "lead-enrich",
+        "responseMode": "responseNode"
+      }
+    },
+    {
+      "id": "enrich-company",
+      "name": "Enrich Company Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [450, 300],
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "company_domain",
+              "value": "={{$json.company_domain || $json.email?.split('@')[1]}}"
+            },
+            {
+              "name": "lead_score",
+              "value": "={{$json.lead_score || 50}}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ai-qualify",
+      "name": "AI Lead Qualification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [650, 300],
+      "parameters": {
+        "url": "={{ $env.AI_API_ENDPOINT }}",
+        "authentication": "genericCredential",
+        "options": {
+          "headers": {
+            "Content-Type": "application/json",
+            "x-api-key": "={{ $env.AI_API_KEY }}"
+          },
+          "body": {
+            "model": "claude-sonnet-4-20250514",
+            "messages": [
+              {
+                "role": "user",
+                "content": "=Classify this lead: Company {{$json.company_name}}, Role {{$json.role || 'unknown'}}, Industry {{$json.industry || 'unknown'}}. Score 1-100 based on fit for B2B SaaS. Return JSON with score, tier (hot/warm/cold), and reasoning."
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {}
+      }
+    },
+    {
+      "id": "crm-output",
+      "name": "To CRM (HubSpot)",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [850, 300],
+      "parameters": {
+        "resource": "contact",
+        "operation": "upsert",
+        "additionalFields": {
+          "customProperties": {
+            "property": [
+              {
+                "name": "hs_lead_status",
+                "value": "={{$node['AI Lead Qualification'].json.choices[0].message.content | jsonParse | pick('tier')}}"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "slack-notify",
+      "name": "Slack Notification",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [850, 500],
+      "parameters": {
+        "channel": "leads-hot",
+        "text": "=🚀 Hot Lead: {{$json.company_name}}\nScore: {{$node['AI Lead Qualification'].json.choices[0].message.content | jsonParse | pick('score')}}\nContact: {{$json.email}}",
+        "otherOptions": {}
+      },
+      "continueOnFail": true
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [[{ "node": "Enrich Company Data", "type": "main", "index": 0 }]]
+    },
+    "Enrich Company Data": {
+      "main": [[{ "node": "AI Lead Qualification", "type": "main", "index": 0 }]]
+    },
+    "AI Lead Qualification": {
+      "main": [
+        [
+          { "node": "To CRM (HubSpot)", "type": "main", "index": 0 },
+          { "node": "Slack Notification", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": ["leads", "enrichment", "AI", "CRM"]
+}

@@ -1,0 +1,179 @@
+{
+  "name": "Multi-Agent Campaign Manager",
+  "nodes": [
+    {
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "parameters": {}
+    },
+    {
+      "id": "input-config",
+      "name": "Campaign Config",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [250, 100],
+      "parameters": {
+        "content": "Input: { campaign_goal, target_audience, product, channels, budget, timeline }"
+      },
+      "height": 80,
+      "width": 300
+    },
+    {
+      "id": "agent-strategy",
+      "name": "Agent A: Strategy",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 200],
+      "parameters": {
+        "url": "={{ $env.AI_API_ENDPOINT }}",
+        "authentication": "genericCredential",
+        "options": {
+          "headers": {
+            "Content-Type": "application/json",
+            "x-api-key": "={{ $env.AI_API_KEY }}"
+          },
+          "body": {
+            "model": "claude-sonnet-4-20250514",
+            "max_tokens": 2000,
+            "messages": [
+              {
+                "role": "user",
+                "content": "=You are a Senior Marketing Strategist. Design a campaign strategy:\n\nGoal: {{$json.campaign_goal}}\nAudience: {{$json.target_audience}}\nProduct: {{$json.product}}\nChannels: {{$json.channels}}\nBudget: {{$json.budget}}\nTimeline: {{$json.timeline}}\n\nOutput JSON:\n{\n  \"campaign_name\": \"\",\n  \"core_message\": \"\",\n  \"channel_strategy\": {},\n  \"budget_allocation\": {},\n  \"timeline_phases\": [],\n  \"kpis\": [],\n  \"target_metrics\": {}\n}"
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {}
+      }
+    },
+    {
+      "id": "agent-creative",
+      "name": "Agent B: Creative Director",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 400],
+      "parameters": {
+        "url": "={{ $env.AI_API_ENDPOINT }}",
+        "authentication": "genericCredential",
+        "options": {
+          "headers": {
+            "Content-Type": "application/json",
+            "x-api-key": "={{ $env.AI_API_KEY }}"
+          },
+          "body": {
+            "model": "claude-sonnet-4-20250514",
+            "max_tokens": 2000,
+            "messages": [
+              {
+                "role": "user",
+                "content": "=You are a Creative Director. Create ad creative concepts for this campaign:\n\nStrategy: {{$json.campaign_goal}}\nAudience: {{$json.target_audience}}\nCore message: {{$json.core_message || 'See strategy output'}}\n\nOutput:\n{\n  \"headline_options\": [\"\"],\n  \"visual_concepts\": [\"\"],\n  \"tone_guidelines\": \"\",\n  \"cta_variants\": [\"\"],\n  \"platform_adaptations\": {}\n}"
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {}
+      }
+    },
+    {
+      "id": "agent-copy",
+      "name": "Agent C: Copywriter",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 600],
+      "parameters": {
+        "url": "={{ $env.AI_API_ENDPOINT }}",
+        "authentication": "genericCredential",
+        "options": {
+          "headers": {
+            "Content-Type": "application/json",
+            "x-api-key": "={{ $env.AI_API_KEY }}"
+          },
+          "body": {
+            "model": "claude-sonnet-4-20250514",
+            "max_tokens": 2000,
+            "messages": [
+              {
+                "role": "user",
+                "content": "=You are a Direct Response Copywriter. Write campaign copy:\n\nGoal: {{$json.campaign_goal}}\nAudience: {{$json.target_audience}}\nFormat: multi-channel (email, social, landing page)\n\nOutput JSON with copy for each channel."
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {}
+      }
+    },
+    {
+      "id": "merge-outputs",
+      "name": "Merge Agent Outputs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 400],
+      "parameters": {
+        "jsCode": "const strategy = JSON.parse($node['Agent A: Strategy'].json.choices?.[0]?.message?.content || '{}');\nconst creative = JSON.parse($node['Agent B: Creative Director'].json.choices?.[0]?.message?.content || '{}');\nconst copy = JSON.parse($node['Agent C: Copywriter'].json.choices?.[0]?.message?.content || '{}');\n\nreturn {\n  campaign: strategy,\n  creative: creative,\n  copy: copy,\n  generated_at: new Date().toISOString(),\n  status: 'pending_review'\n};"
+      }
+    },
+    {
+      "id": "approval-request",
+      "name": "Request Human Approval",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [850, 400],
+      "parameters": {
+        "channel": "campaign-approval",
+        "text": "=🎯 New Campaign Bundle Ready for Review\nCampaign: {{$json.campaign.campaign_name || 'New Campaign'}}\n\nStrategy: {{$json.campaign.core_message}}\n\nApprove: {{$env.APPROVAL_URL}}/approve?campaign={{$json.campaign.campaign_name}}\nRevise: {{$env.APPROVAL_URL}}/revise?campaign={{$json.campaign.campaign_name}}",
+        "otherOptions": {}
+      }
+    },
+    {
+      "id": "wait-approval",
+      "name": "Wait for Approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [1050, 400],
+      "parameters": {
+        "resume": "webhook",
+        "options": {
+          "webhookSuffix": "campaign-approval"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [[
+        { "node": "Agent A: Strategy", "type": "main", "index": 0 },
+        { "node": "Agent B: Creative Director", "type": "main", "index": 0 },
+        { "node": "Agent C: Copywriter", "type": "main", "index": 0 }
+      ]]
+    },
+    "Agent A: Strategy": {
+      "main": [[{ "node": "Merge Agent Outputs", "type": "main", "index": 0 }]]
+    },
+    "Agent B: Creative Director": {
+      "main": [[{ "node": "Merge Agent Outputs", "type": "main", "index": 0 }]]
+    },
+    "Agent C: Copywriter": {
+      "main": [[{ "node": "Merge Agent Outputs", "type": "main", "index": 0 }]]
+    },
+    "Merge Agent Outputs": {
+      "main": [[{ "node": "Request Human Approval", "type": "main", "index": 0 }]]
+    },
+    "Request Human Approval": {
+      "main": [[{ "node": "Wait for Approval", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": ["campaign", "multi-agent", "AI", "marketing"]
+}

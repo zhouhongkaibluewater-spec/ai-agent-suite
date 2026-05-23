@@ -1,0 +1,126 @@
+{
+  "name": "Meeting Notes to Tasks",
+  "nodes": [
+    {
+      "id": "webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "meeting-notes",
+        "options": {},
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "ai-process",
+      "name": "AI Process Notes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 300],
+      "parameters": {
+        "url": "={{ $env.AI_API_ENDPOINT }}",
+        "authentication": "genericCredential",
+        "options": {
+          "headers": {
+            "Content-Type": "application/json",
+            "x-api-key": "={{ $env.AI_API_KEY }}"
+          },
+          "body": {
+            "model": "claude-sonnet-4-20250514",
+            "max_tokens": 2000,
+            "messages": [
+              {
+                "role": "user",
+                "content": "=Process these meeting notes and extract action items:\n\nTitle: {{$json.title}}\nDate: {{$json.date}}\nAttendees: {{$json.attendees}}\nNotes:\n{{$json.notes}}\n\nFor each action item, return JSON:\n{\n  \"action_items\": [\n    {\n      \"task\": \"\",\n      \"owner\": \"\",\n      \"due_date\": \"\",\n      \"priority\": \"high/med/low\",\n      \"dependencies\": []\n    }\n  ],\n  \"decisions\": [{\"decision\": \"\", \"by\": \"\"}],\n  \"summary\": \"2 sentence summary\"\n}"
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {}
+      }
+    },
+    {
+      "id": "code-prepare",
+      "name": "Prepare Task Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 300],
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst parsed = JSON.parse(response.choices?.[0]?.message?.content || response.content || '{}');\n\n// Return each action item as separate output item\nreturn (parsed.action_items || []).map(item => ({\n  ...item,\n  meeting_title: $json.title,\n  meeting_date: $json.date\n}));"
+      }
+    },
+    {
+      "id": "create-tasks",
+      "name": "Create Tasks (Notion)",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2,
+      "position": [850, 300],
+      "parameters": {
+        "resource": "database",
+        "operation": "create",
+        "databaseId": "={{ $env.NOTION_TASK_DB_ID }}",
+        "title": "={{$json.task}}",
+        "additionalFields": {
+          "properties": {
+            "property": [
+              {
+                "name": "Assignee",
+                "value": "={{$json.owner}}"
+              },
+              {
+                "name": "Due Date",
+                "value": "={{$json.due_date}}"
+              },
+              {
+                "name": "Priority",
+                "value": "={{$json.priority}}"
+              },
+              {
+                "name": "Meeting",
+                "value": "={{$json.meeting_title}}"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "slack-summary",
+      "name": "Slack Summary",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [850, 500],
+      "parameters": {
+        "channel": "meeting-followup",
+        "text": "=📋 Meeting Follow-up: {{$json.meeting_title}}\nCreated {{$json.length || '1'}} tasks.\nKey decisions: {{$json.decisions?.join(', ') || 'See meeting notes'}}",
+        "otherOptions": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [[{ "node": "AI Process Notes", "type": "main", "index": 0 }]]
+    },
+    "AI Process Notes": {
+      "main": [[{ "node": "Prepare Task Data", "type": "main", "index": 0 }]]
+    },
+    "Prepare Task Data": {
+      "main": [
+        [
+          { "node": "Create Tasks (Notion)", "type": "main", "index": 0 },
+          { "node": "Slack Summary", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": ["meetings", "productivity", "AI", "tasks"]
+}

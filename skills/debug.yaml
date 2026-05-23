@@ -1,0 +1,29 @@
+name: debug-analyzer
+description: Structured debugging with root cause analysis
+command: /debug
+parameters:
+  - name: context
+    description: Error context (message, stack trace, reproduction steps)
+    required: true
+steps:
+  - Analyze the error using this structured approach:
+    1. Error Classification
+       - Category (syntax, runtime, logic, data, integration)
+       - Severity (crash, incorrect output, performance, cosmetic)
+       - Reproducibility (consistent, intermittent, environment-specific)
+
+    2. Root Cause Analysis
+       - Trace the error to its origin
+       - Identify contributing factors
+       - Check for common patterns (race conditions, null pointers, type mismatches)
+
+    3. Hypothesis Testing
+       - Propose 2-3 likely causes
+       - Suggest verification steps for each
+       - Recommend minimal reproduction case
+
+    4. Fix Strategy
+       - Immediate workaround
+       - Proper fix with code
+       - Prevention for similar issues
+       - Tests to add for regression prevention

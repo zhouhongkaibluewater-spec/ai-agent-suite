@@ -1,0 +1,108 @@
+{
+  "name": "Content Repurposing System",
+  "nodes": [
+    {
+      "id": "trigger-manual",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "parameters": {}
+    },
+    {
+      "id": "input-content",
+      "name": "Input Content",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [250, 150],
+      "parameters": {
+        "content": "Paste blog post URL or text as $json.content input"
+      }
+    },
+    {
+      "id": "fetch-content",
+      "name": "Fetch Blog Content",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 300],
+      "parameters": {
+        "url": "={{$json.content_url || $json.content}}",
+        "options": {},
+        "method": "GET",
+        "authentication": "none"
+      },
+      "continueOnFail": true
+    },
+    {
+      "id": "ai-repurposer",
+      "name": "AI Content Repurposer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [650, 300],
+      "parameters": {
+        "url": "={{ $env.AI_API_ENDPOINT }}",
+        "authentication": "genericCredential",
+        "options": {
+          "headers": {
+            "Content-Type": "application/json",
+            "x-api-key": "={{ $env.AI_API_KEY }}"
+          },
+          "body": {
+            "model": "claude-sonnet-4-20250514",
+            "max_tokens": 4000,
+            "messages": [
+              {
+                "role": "user",
+                "content": "=Repurpose this content into:\n1. Twitter thread (15 tweets)\n2. LinkedIn post (1500 chars)\n3. LinkedIn carousel outline (10 slides)\n4. Email newsletter blurb (100 words)\n\nContent:\n{{$json.content || $node['Fetch Blog Content'].json}}\n\nFormat each as a clear section with platform label."
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {}
+      }
+    },
+    {
+      "id": "parse-output",
+      "name": "Format Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [850, 300],
+      "parameters": {
+        "jsCode": "// Extract and structure the repurposed content\nconst response = $input.first().json;\nconst content = response.choices?.[0]?.message?.content || response.content || '';\n\n// Parse into sections\nconst sections = content.split(/## |### /).filter(Boolean);\n\nreturn sections.map((section, i) => ({\n  platform: section.split('\\n')[0].trim(),\n  content: section.split('\\n').slice(1).join('\\n').trim(),\n  index: i\n}));"
+      }
+    },
+    {
+      "id": "save-output",
+      "name": "Save to File",
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [1050, 300],
+      "parameters": {
+        "fileName": "={{$json.platform + '-' + Date.now() + '.md'}}",
+        "dataPropertyName": "content",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [[{ "node": "Fetch Blog Content", "type": "main", "index": 0 }]]
+    },
+    "Fetch Blog Content": {
+      "main": [[{ "node": "AI Content Repurposer", "type": "main", "index": 0 }]]
+    },
+    "AI Content Repurposer": {
+      "main": [[{ "node": "Format Output", "type": "main", "index": 0 }]]
+    },
+    "Format Output": {
+      "main": [[{ "node": "Save to File", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": ["content", "social-media", "AI", "repurposing"]
+}

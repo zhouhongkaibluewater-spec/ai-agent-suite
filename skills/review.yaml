@@ -1,0 +1,27 @@
+name: code-review
+description: Perform comprehensive code review with security analysis
+command: /review
+parameters:
+  - name: depth
+    description: Review depth (quick, full, security)
+    default: full
+steps:
+  - Analyze the current file or selection for:
+    - Logic errors and edge cases
+    - Security vulnerabilities (OWASP Top 10)
+    - Performance bottlenecks
+    - Code style and consistency
+    - Error handling completeness
+    - Type safety
+  - Provide a structured review with:
+    - Severity ratings (CRITICAL, HIGH, MEDIUM, LOW)
+    - Line references
+    - Suggested fixes with code examples
+    - Positive feedback on well-written sections
+  - If depth=security, focus on:
+    - Injection vulnerabilities
+    - Authentication/authorization issues
+    - Sensitive data exposure
+    - Insecure deserialization
+    - SSRF, path traversal
+    - Dependency vulnerabilities

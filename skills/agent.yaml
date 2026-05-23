@@ -1,0 +1,45 @@
+name: agent-designer
+description: Design multi-agent AI workflows and systems
+command: /agent
+parameters:
+  - name: pattern
+    description: Agent pattern (single, chain, swarm, supervisor)
+    default: supervisor
+steps:
+  - Design AI agent system architecture:
+
+    1. Agent Decomposition
+       - Break task into specialized agent roles
+       - Define responsibilities per agent
+       - Identify handoff points between agents
+       - Determine communication protocol
+
+    2. Tool Assignment
+       - Tools and APIs each agent needs
+       - Permission boundaries
+       - Rate limiting considerations
+       - Error handling per tool
+
+    3. Orchestration Pattern
+       - Supervisor/worker: coordinator agent delegates to specialists
+       - Chain: sequential processing with handoffs
+       - Swarm: multiple agents work in parallel, results merged
+       - Debate: agents critique each other's outputs
+
+    4. Memory & State
+       - Shared context between agents
+       - Long-term memory (vector store, database)
+       - Conversation history management
+       - Session persistence strategy
+
+    5. Quality Control
+       - Output validation gates
+       - Cross-agent verification
+       - Confidence threshold configuration
+       - Human-in-the-loop triggers
+
+    6. Implementation
+       - Framework recommendation (LangGraph, CrewAI, n8n)
+       - Prompt templates for each agent
+       - Error handling and recovery
+       - Monitoring and logging

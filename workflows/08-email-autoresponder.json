@@ -1,0 +1,138 @@
+{
+  "name": "AI Email Auto-Responder",
+  "nodes": [
+    {
+      "id": "gmail-trigger",
+      "name": "Gmail Watch Trigger",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "parameters": {
+        "resource": "message",
+        "operation": "get",
+        "filters": {
+          "label": "INBOX",
+          "unreadOnly": true,
+          "search": "category:primary"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "check-history",
+      "name": "Check History",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 300],
+      "parameters": {
+        "jsCode": "// Check if we've already replied to this thread\nconst threadId = $json.threadId;\nconst history = new Set($env.REPLIED_THREADS?.split(',') || []);\n\nif (history.has(threadId)) {\n  return null; // Skip - already replied\n}\n\nreturn $json;"
+      }
+    },
+    {
+      "id": "ai-classify",
+      "name": "AI Classify & Respond",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [650, 300],
+      "parameters": {
+        "url": "={{ $env.AI_API_ENDPOINT }}",
+        "authentication": "genericCredential",
+        "options": {
+          "headers": {
+            "Content-Type": "application/json",
+            "x-api-key": "={{ $env.AI_API_KEY }}"
+          },
+          "body": {
+            "model": "claude-sonnet-4-20250514",
+            "max_tokens": 1000,
+            "messages": [
+              {
+                "role": "user",
+                "content": "=Classify and draft response to this email:\n\nFrom: {{$json.from}}\nSubject: {{$json.subject}}\nBody: {{$json.bodyPlain}}\n\nReturn JSON:\n{\n  \"category\": \"general|meeting_request|support|sales_inquiry|spam\",\n  \"needs_human\": true/false,\n  \"response_draft\": \"professional response if auto-reply appropriate, or empty string if needs human\",\n  \"reasoning\": \"brief explanation\"\n}"
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {}
+      }
+    },
+    {
+      "id": "route-decision",
+      "name": "Route Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 2,
+      "position": [850, 300],
+      "parameters": {
+        "dataType": "boolean",
+        "value1": "={{($node['AI Classify & Respond'].json.choices[0].message.content | jsonParse).needs_human}}",
+        "routing": {
+          "cases": {
+            "true": [{ "nodeName": "Slack Human Alert", "outputIndex": 0 }],
+            "false": [{ "nodeName": "Send Auto Reply", "outputIndex": 0 }]
+          }
+        }
+      }
+    },
+    {
+      "id": "auto-reply",
+      "name": "Send Auto Reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [1050, 200],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "to": "={{$json.from}}",
+        "subject": "=Re: {{$json.subject}}",
+        "message": "={{($node['AI Classify & Respond'].json.choices[0].message.content | jsonParse).response_draft}}",
+        "options": {}
+      }
+    },
+    {
+      "id": "human-alert",
+      "name": "Slack Human Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [1050, 400],
+      "parameters": {
+        "channel": "email-needs-human",
+        "text": "=👋 Email needs human response\nFrom: {{$json.from}}\nSubject: {{$json.subject}}\nReason: {{($node['AI Classify & Respond'].json.choices[0].message.content | jsonParse).reasoning}}\n\nOpen in Gmail: https://mail.google.com/mail/u/0/#inbox/{{$json.messageId}}",
+        "otherOptions": {}
+      }
+    },
+    {
+      "id": "thread-track",
+      "name": "Track Replied Thread",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1050, 600],
+      "parameters": {
+        "jsCode": "// Track replied thread (would use in production KV store)\nconst threadId = $json.threadId;\nconsole.log('Replied to thread:', threadId);\nreturn { threadId, status: 'tracked' };"
+      }
+    }
+  ],
+  "connections": {
+    "Gmail Watch Trigger": {
+      "main": [[{ "node": "Check History", "type": "main", "index": 0 }]]
+    },
+    "Check History": {
+      "main": [[{ "node": "AI Classify & Respond", "type": "main", "index": 0 }]]
+    },
+    "AI Classify & Respond": {
+      "main": [[{ "node": "Route Decision", "type": "main", "index": 0 }]]
+    },
+    "Route Decision": {
+      "main": [
+        [{ "node": "Slack Human Alert", "type": "main", "index": 0 }],
+        [{ "node": "Send Auto Reply", "type": "main", "index": 0 }, { "node": "Track Replied Thread", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": ["email", "support", "AI", "automation"]
+}

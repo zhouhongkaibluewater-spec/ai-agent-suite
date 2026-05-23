@@ -1,0 +1,31 @@
+name: refactor-assistant
+description: Safe code refactoring with behavior preservation
+command: /refactor
+parameters:
+  - name: target
+    description: What to refactor (function, class, module, file)
+    default: selection
+  - name: pattern
+    description: Refactoring pattern to apply
+    default: auto
+steps:
+  - Analyze the code structure and identify refactoring opportunities
+  - Apply refactoring with these safety measures:
+    - Preserve existing behavior (no functional changes)
+    - Maintain backward compatibility
+    - Keep or improve test coverage
+
+  - Consider these patterns:
+    - Extract method/function
+    - Simplify conditionals
+    - Reduce duplication (DRY)
+    - Improve naming
+    - Add proper type hints
+    - Split large functions
+    - Adopt design patterns where appropriate
+
+  - Always:
+    - Show diff of changes
+    - Explain the rationale
+    - Flag any assumptions or risks
+    - Suggest tests to validate
